@@ -62,28 +62,40 @@ def download_group_files(playwright):
     while True:
 
         # --- file rows / entries (Facebook uses dynamic structure) ---
-        file_rows = page.locator('div[role="row"], div[role="article"], a').all()
+        file_rows = page.locator('[role="row"]').all()
 
         new_items = []
 
         for row in file_rows:
             try:
-                href = row.get_attribute("href")
+                # look for a real clickable link inside row
+                link = row.locator("a").first
 
-                # We accept any group/file related link
-                if not href or "groups" not in href:
+                if link.count() == 0:
+                    continue
+
+                href = link.get_attribute("href")
+
+                if not href:
+                    continue
+
+                # MUCH looser + correct for Facebook
+                if "/groups/" not in href:
                     continue
 
                 if href in seen:
                     continue
 
                 seen.add(href)
-                new_items.append(row)
+                new_items.append(link)
 
             except:
                 continue
 
         print(f"New items: {len(new_items)}")
+        print(f"[DEBUG] raw rows: {len(file_rows)}")
+        print(f"[DEBUG] candidate items: {len(new_items)}")
+
 
         # --- download by clicking items directly ---
         for row in new_items:
@@ -95,9 +107,13 @@ def download_group_files(playwright):
                 if link.count() == 0:
                     continue
 
+                try:
+                    print("[DEBUG] clicking:", link.get_attribute("href"))
+                except:
+                    print("[DEBUG] clicking: (no href)")
                 link.click()
                 page.wait_for_timeout(3000)
-                print("URL after click:", page.url)
+                print("[DEBUG] URL after click:", page.url)
 
                 # STEP 2: look for download button in preview
                 download_btn = page.locator(
