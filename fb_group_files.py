@@ -90,8 +90,14 @@ def download_group_files(playwright):
 
             try:
                 # STEP 1: open file preview
-                row.click()
+                link = row.locator("a").first
+
+                if link.count() == 0:
+                    continue
+
+                link.click()
                 page.wait_for_timeout(3000)
+                print("URL after click:", page.url)
 
                 # STEP 2: look for download button in preview
                 download_btn = page.locator(
