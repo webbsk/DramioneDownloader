@@ -40,71 +40,57 @@ def login(playwright):
 
 
 def download_group_files(playwright):
-    browser = get_browser(playwright)
+
+    browser = playwright.chromium.launch_persistent_context(
+        user_data_dir=PROFILE_DIR,
+        headless=False,
+        accept_downloads=True
+    )
 
     page = browser.new_page()
+    page.set_default_timeout(60000)
 
     print("Opening group files page...")
 
-    page.goto(GROUP_FILES_URL, wait_until="domcontentloaded")
-
-    time.sleep(5)
+    page.goto(GROUP_FILES_URL)
+    page.wait_for_timeout(5000)
 
     seen = set()
-    same_count = 0
-    last_seen_count = 0
+    same_rounds = 0
+    last_seen = 0
 
     while True:
 
-        # Find clickable file elements (Facebook changes this often)
-        file_links = page.locator("a").all()
+        # --- file rows / entries (Facebook uses dynamic structure) ---
+        file_rows = page.locator('div[role="row"], div[role="article"], a').all()
 
-        new_pages = []
+        new_items = []
 
-        for link in file_links:
+        for row in file_rows:
             try:
-                href = link.get_attribute("href")
-                text = link.inner_text().strip()
+                href = row.get_attribute("href")
 
-                if not href:
-                    continue
-
-                # heuristic: files usually contain 'file' or are in group context
-                if "file" not in href and "groups" not in href:
+                # We accept any group/file related link
+                if not href or "groups" not in href:
                     continue
 
                 if href in seen:
                     continue
 
                 seen.add(href)
-                new_pages.append(href)
+                new_items.append(row)
 
             except:
                 continue
 
-        print(f"Found {len(new_pages)} new file pages")
+        print(f"New items: {len(new_items)}")
 
-        for href in new_pages:
+        # --- download by clicking items directly ---
+        for row in new_items:
 
             try:
-                file_page = browser.new_page()
-
-                file_page.goto("https://www.facebook.com" + href)
-
-                file_page.wait_for_timeout(2000)
-
-                # look for download button
-                download_btn = file_page.locator(
-                    'text="Download"'
-                )
-
-                if download_btn.count() == 0:
-                    print("No download button found, skipping")
-                    file_page.close()
-                    continue
-
-                with file_page.expect_download() as d:
-                    download_btn.first.click()
+                with page.expect_download(timeout=8000) as d:
+                    row.click()
 
                 download = d.value
 
@@ -112,31 +98,32 @@ def download_group_files(playwright):
                 save_path = os.path.join(DOWNLOAD_DIR, filename)
 
                 if os.path.exists(save_path):
-                    print(f"Skipping existing: {filename}")
+                    print("Already exists:", filename)
                     download.cancel()
                 else:
                     download.save_as(save_path)
-                    print(f"Saved: {filename}")
+                    print("Saved:", filename)
 
-                file_page.close()
+                page.wait_for_timeout(1000)
 
             except Exception as e:
-                print("Failed:", e)
+                print("Skip (no download triggered):", e)
 
         print(f"Total seen: {len(seen)}")
 
-        if len(seen) == last_seen_count:
-            same_count += 1
+        # --- stop condition ---
+        if len(seen) == last_seen:
+            same_rounds += 1
         else:
-            same_count = 0
+            same_rounds = 0
 
-        if same_count >= 3:
+        if same_rounds >= 3:
             print("No more files detected.")
             break
 
-        last_seen_count = len(seen)
+        last_seen = len(seen)
 
-        # scroll to load more
+        # --- scroll to load more ---
         page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
         page.wait_for_timeout(2000)
 
