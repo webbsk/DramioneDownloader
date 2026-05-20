@@ -89,8 +89,21 @@ def download_group_files(playwright):
         for row in new_items:
 
             try:
-                with page.expect_download(timeout=8000) as d:
-                    row.click()
+                # STEP 1: open file preview
+                row.click()
+                page.wait_for_timeout(3000)
+
+                # STEP 2: look for download button in preview
+                download_btn = page.locator(
+                    'text="Download", [aria-label*="Download"], a:has-text("Download")'
+                )
+
+                if download_btn.count() == 0:
+                    print("No download button in preview, skipping")
+                    continue
+
+                with page.expect_download(timeout=15000) as d:
+                    download_btn.first.click()
 
                 download = d.value
 
@@ -104,10 +117,12 @@ def download_group_files(playwright):
                     download.save_as(save_path)
                     print("Saved:", filename)
 
+                # close preview (ESC usually works)
+                page.keyboard.press("Escape")
                 page.wait_for_timeout(1000)
 
             except Exception as e:
-                print("Skip (no download triggered):", e)
+                print("Skip:", e)
 
         print(f"Total seen: {len(seen)}")
 
