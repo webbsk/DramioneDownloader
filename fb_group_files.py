@@ -54,28 +54,45 @@ def download_group_files(playwright):
         try:
             url = response.url
 
-            if (
-                "graphql" in url or
-                "attachment" in url or
-                "files" in url
-            ):
-                print("[DEBUG] captured response:", url)
+            if "graphql" not in url:
+                return
 
-                body = response.text()
+            body = response.text()
 
-                downloads.append(body)
+            if "group_docs_and_files" not in body:
+                return
 
-                if (
-                    "download" in body.lower() or
-                    "attachment" in body.lower() or
-                    "filename" in body.lower() or
-                    ".pdf" in body.lower() or
-                    ".epub" in body.lower() or
-                    ".mobi" in body.lower()
-                ):
-                    print("\n[DEBUG] POSSIBLE FILE RESPONSE\n")
-                    print(body[:2000])
-                    print("\n--- END ---\n")
+            data = response.json()
+
+            edges = (
+                data["data"]["node"]["group_docs_and_files"]["edges"]
+            )
+
+            print(f"[DEBUG] files found in response: {len(edges)}")
+
+            for edge in edges:
+
+                try:
+                    node = edge["node"]
+
+                    post = node["original_post"]
+
+                    print("\n========== FILE ==========")
+
+                    print("POST URL:")
+                    print(post.get("url"))
+
+                    # dump entire node temporarily
+                    print("\nNODE KEYS:")
+                    print(node.keys())
+
+                    print("\nFULL NODE:")
+                    print(node)
+
+                    print("==========================\n")
+
+                except Exception as e:
+                    print("[DEBUG] edge parse error:", e)
 
         except Exception as e:
             print("[DEBUG] response hook error:", e)
@@ -97,8 +114,6 @@ def download_group_files(playwright):
         )
 
         page.wait_for_timeout(3000)
-
-        print("[DEBUG] responses captured:", len(downloads))
 
 with sync_playwright() as playwright:
 
