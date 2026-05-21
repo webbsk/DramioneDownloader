@@ -91,8 +91,17 @@ def download_group_files(playwright):
                     print(f"Downloading: {filename}")
 
                     # use browser cookies automatically
-                    with page.expect_download() as d:
-                        page.goto(download_url)
+                    download_page = browser.new_page()
+
+                    with download_page.expect_download() as d:
+
+                        try:
+                            download_page.goto(
+                                download_url,
+                                wait_until="domcontentloaded"
+                            )
+                        except:
+                            pass
 
                     download = d.value
                     download.save_as(save_path)
