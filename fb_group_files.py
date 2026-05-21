@@ -38,7 +38,6 @@ def login(playwright):
 
     print("Profile saved.")
 
-
 def download_group_files(playwright):
 
     browser = playwright.chromium.launch_persistent_context(
@@ -48,124 +47,58 @@ def download_group_files(playwright):
     )
 
     page = browser.new_page()
+
+    downloads = []
+
+    def log_response(response):
+        try:
+            url = response.url
+
+            if (
+                "graphql" in url or
+                "attachment" in url or
+                "files" in url
+            ):
+                print("[DEBUG] captured response:", url)
+
+                body = response.text()
+
+                downloads.append(body)
+
+                if (
+                    "download" in body.lower() or
+                    "attachment" in body.lower() or
+                    "filename" in body.lower() or
+                    ".pdf" in body.lower() or
+                    ".epub" in body.lower() or
+                    ".mobi" in body.lower()
+                ):
+                    print("\n[DEBUG] POSSIBLE FILE RESPONSE\n")
+                    print(body[:2000])
+                    print("\n--- END ---\n")
+
+        except Exception as e:
+            print("[DEBUG] response hook error:", e)
+
+    page.on("response", log_response)
+
     page.set_default_timeout(60000)
 
     print("Opening group files page...")
 
     page.goto(GROUP_FILES_URL)
-    page.wait_for_timeout(5000)
 
-    seen = set()
-    same_rounds = 0
-    last_seen = 0
+    page.wait_for_timeout(5000)
 
     while True:
 
-        # --- file rows / entries (Facebook uses dynamic structure) ---
-        file_rows = page.locator('[role="row"]').all()
+        page.evaluate(
+            "window.scrollTo(0, document.body.scrollHeight)"
+        )
 
-        new_items = []
+        page.wait_for_timeout(3000)
 
-        for row in file_rows:
-            try:
-                # look for a real clickable link inside row
-                link = row.locator("a").first
-
-                if link.count() == 0:
-                    continue
-
-                href = link.get_attribute("href")
-
-                if not href:
-                    continue
-
-                # MUCH looser + correct for Facebook
-                if "/groups/" not in href:
-                    continue
-
-                if href in seen:
-                    continue
-
-                seen.add(href)
-                new_items.append(link)
-
-            except:
-                continue
-
-        print(f"New items: {len(new_items)}")
-        print(f"[DEBUG] raw rows: {len(file_rows)}")
-        print(f"[DEBUG] candidate items: {len(new_items)}")
-
-
-        # --- download by clicking items directly ---
-        for row in new_items:
-
-            try:
-                # STEP 1: open file preview
-                link = row.locator("a").first
-
-                if link.count() == 0:
-                    continue
-
-                try:
-                    print("[DEBUG] clicking:", link.get_attribute("href"))
-                except:
-                    print("[DEBUG] clicking: (no href)")
-                link.click()
-                page.wait_for_timeout(3000)
-                print("[DEBUG] URL after click:", page.url)
-
-                # STEP 2: look for download button in preview
-                download_btn = page.locator(
-                    'text="Download", [aria-label*="Download"], a:has-text("Download")'
-                )
-
-                if download_btn.count() == 0:
-                    print("No download button in preview, skipping")
-                    continue
-
-                with page.expect_download(timeout=15000) as d:
-                    download_btn.first.click()
-
-                download = d.value
-
-                filename = download.suggested_filename
-                save_path = os.path.join(DOWNLOAD_DIR, filename)
-
-                if os.path.exists(save_path):
-                    print("Already exists:", filename)
-                    download.cancel()
-                else:
-                    download.save_as(save_path)
-                    print("Saved:", filename)
-
-                # close preview (ESC usually works)
-                page.keyboard.press("Escape")
-                page.wait_for_timeout(1000)
-
-            except Exception as e:
-                print("Skip:", e)
-
-        print(f"Total seen: {len(seen)}")
-
-        # --- stop condition ---
-        if len(seen) == last_seen:
-            same_rounds += 1
-        else:
-            same_rounds = 0
-
-        if same_rounds >= 3:
-            print("No more files detected.")
-            break
-
-        last_seen = len(seen)
-
-        # --- scroll to load more ---
-        page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-        page.wait_for_timeout(2000)
-
-    browser.close()
-
+        print("[DEBUG] responses captured:", len(downloads))
 
 with sync_playwright() as playwright:
 
