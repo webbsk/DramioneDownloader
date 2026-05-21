@@ -49,7 +49,7 @@ def download_group_files(playwright):
     page = browser.new_page()
 
     downloads = []
-
+    #||
     def log_response(response):
         try:
             url = response.url
@@ -68,35 +68,44 @@ def download_group_files(playwright):
                 data["data"]["node"]["group_docs_and_files"]["edges"]
             )
 
-            print(f"[DEBUG] files found in response: {len(edges)}")
+            print(f"[DEBUG] files found: {len(edges)}")
 
             for edge in edges:
 
                 try:
                     node = edge["node"]
 
-                    post = node["original_post"]
+                    filename = node["name"]
+                    download_url = node["download_url"]
 
-                    print("\n========== FILE ==========")
+                    save_path = os.path.join(
+                        DOWNLOAD_DIR,
+                        filename
+                    )
 
-                    print("POST URL:")
-                    print(post.get("url"))
+                    # skip existing
+                    if os.path.exists(save_path):
+                        print(f"Skipping existing: {filename}")
+                        continue
 
-                    # dump entire node temporarily
-                    print("\nNODE KEYS:")
-                    print(node.keys())
+                    print(f"Downloading: {filename}")
 
-                    print("\nFULL NODE:")
-                    print(node)
+                    # use browser cookies automatically
+                    with page.expect_download() as d:
+                        page.goto(download_url)
 
-                    print("==========================\n")
+                    download = d.value
+                    download.save_as(save_path)
+
+                    print(f"Saved: {filename}")
 
                 except Exception as e:
-                    print("[DEBUG] edge parse error:", e)
+                    print("[DEBUG] file parse/download error:", e)
 
         except Exception as e:
             print("[DEBUG] response hook error:", e)
 
+    #||
     page.on("response", log_response)
 
     page.set_default_timeout(60000)
@@ -107,13 +116,15 @@ def download_group_files(playwright):
 
     page.wait_for_timeout(5000)
 
-    while True:
+    #||
+    for _ in range(30):
 
         page.evaluate(
             "window.scrollTo(0, document.body.scrollHeight)"
         )
 
         page.wait_for_timeout(3000)
+    #||
 
 with sync_playwright() as playwright:
 
