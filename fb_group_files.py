@@ -10,6 +10,7 @@ PROFILE_DIR = "./fb_profile"
 # True = re-login and refresh profile
 # False = use existing saved login
 SAVE_NEW_PROFILE = False
+DOWNLOAD_DELAY_MS = 5000
 
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 
@@ -107,6 +108,8 @@ def download_group_files(playwright):
                     download.save_as(save_path)
 
                     print(f"Saved: {filename}")
+
+                    page.wait_for_timeout(DOWNLOAD_DELAY_MS)
 
                 except Exception as e:
                     print("[DEBUG] file parse/download error:", e)
