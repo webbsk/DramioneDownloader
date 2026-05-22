@@ -1,0 +1,7 @@
+To run:
+
+python3 -m venv --prompt . .venv
+playwright install
+pip install playwright
+source .venv/bin/activate
+python3 fb_group_files.py
